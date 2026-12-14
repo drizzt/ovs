@@ -9,8 +9,8 @@ DefaultDependencies=no
 
 [Service]
 LimitNOFILE=1048576
-Type=forking
-PIDFile=/run/openvswitch/ovs-vswitchd.pid
+Type=notify
+NotifyAccess=all
 Restart=on-failure
 RestartMode=direct
 Environment=HOME=/var/run/openvswitch

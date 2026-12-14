@@ -126,6 +126,41 @@ AT_CHECK([test ! -e ovsdb-server.pid])
 AT_CLEANUP
 
 
+AT_SETUP([daemon --detach notifies systemd])
+
+# Stand in for the systemd service manager: receive the sd_notify(3)
+# message that the daemon sends to $NOTIFY_SOCKET once it is ready.
+AT_DATA([notify.py], [[import os
+import socket
+import subprocess
+import sys
+
+path = os.path.join(os.getcwd(), "notify.sock")
+if len(path) >= 108:
+    sys.exit(77)
+
+sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+sock.bind(path)
+sock.settimeout(10)
+subprocess.check_call(sys.argv[1:], env=dict(os.environ, NOTIFY_SOCKET=path))
+print(sock.recv(4096).decode(), end="")
+]])
+
+AT_CHECK([$PYTHON3 notify.py \
+            ovsdb-server --detach --no-chdir --pidfile --no-db],
+         [0], [stdout])
+AT_CHECK([mv stdout notify.txt])
+child=$(cat ovsdb-server.pid)
+AT_CHECK_UNQUOTED([cat notify.txt], [0], [READY=1
+MAINPID=$child
+])
+
+kill $child
+OVS_WAIT_WHILE([kill -0 $child])
+
+AT_CLEANUP
+
+
 AT_SETUP([daemon --detach --monitor])
 
 # This test intentionally causes SIGSEGV, so make sanitizers ignore it.

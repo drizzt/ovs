@@ -26,8 +26,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 #if HAVE_LIBCAPNG
 #include <cap-ng.h>
@@ -95,6 +97,7 @@ static void check_already_running(void);
 static int lock_pidfile(FILE *, int command);
 static pid_t fork_and_clean_up(void);
 static void daemonize_post_detach(void);
+static void notify_systemd_ready(void);
 
 /* Returns the file name that would be used for a pidfile if 'name' were
  * provided to set_pidfile().  The caller must free the returned string. */
@@ -514,9 +517,62 @@ daemonize_complete(void)
     if (!detached) {
         detached = true;
 
+        notify_systemd_ready();
         fork_notify_startup(daemonize_fd);
         daemonize_post_detach();
     }
+}
+
+/* If the process runs as part of a systemd service with Type=notify, tells
+ * the service manager that startup is complete and that this process is the
+ * main process of the service.  Does nothing if $NOTIFY_SOCKET is not set.
+ *
+ * Sending MAINPID= lets the daemon be started by a wrapper script, such as
+ * ovs-ctl, that exits after starting it.  The unit then needs
+ * NotifyAccess=all.  See sd_notify(3) for the protocol. */
+static void
+notify_systemd_ready(void)
+{
+    const char *path = getenv("NOTIFY_SOCKET");
+    struct sockaddr_un un;
+    socklen_t un_len;
+    size_t path_len;
+    char *msg;
+    int fd;
+
+    if (!path || (path[0] != '/' && path[0] != '@')) {
+        return;
+    }
+
+    path_len = strlen(path);
+    if (path_len >= sizeof un.sun_path) {
+        VLOG_WARN("%s: NOTIFY_SOCKET path too long", path);
+        return;
+    }
+
+    memset(&un, 0, sizeof un);
+    un.sun_family = AF_UNIX;
+    memcpy(un.sun_path, path, path_len);
+    if (path[0] == '@') {
+        /* Linux abstract socket namespace. */
+        un.sun_path[0] = '\0';
+    }
+    un_len = offsetof(struct sockaddr_un, sun_path) + path_len;
+
+    fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+    if (fd < 0) {
+        VLOG_WARN("%s: socket failed (%s)", path, ovs_strerror(errno));
+        return;
+    }
+
+    msg = xasprintf("READY=1\nMAINPID=%ld\n", (long) getpid());
+    if (sendto(fd, msg, strlen(msg), 0,
+               (struct sockaddr *) &un, un_len) < 0) {
+        VLOG_WARN("%s: failed to notify service manager (%s)",
+                  path, ovs_strerror(errno));
+    }
+    free(msg);
+    close(fd);
 }
 
 /* If daemonization is configured, then this function does traditional Unix

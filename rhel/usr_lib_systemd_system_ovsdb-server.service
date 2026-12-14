@@ -7,8 +7,8 @@ Wants=ovs-delete-transient-ports.service
 PartOf=openvswitch.service
 
 [Service]
-Type=forking
-PIDFile=/run/openvswitch/ovsdb-server.pid
+Type=notify
+NotifyAccess=all
 Restart=on-failure
 RestartMode=direct
 EnvironmentFile=/etc/openvswitch/default.conf

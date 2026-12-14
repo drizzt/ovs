@@ -7,8 +7,8 @@ ReloadPropagatedFrom=ovsdb-server.service
 PartOf=openvswitch.service
 
 [Service]
-Type=forking
-PIDFile=/run/openvswitch/ovs-vswitchd.pid
+Type=notify
+NotifyAccess=all
 Restart=on-failure
 RestartMode=direct
 Environment=XDG_RUNTIME_DIR=/run/openvswitch

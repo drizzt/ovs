@@ -30,6 +30,8 @@ Post-v4.0.0
      * OVS daemons now notify the systemd service manager when they have
        finished starting up, if $NOTIFY_SOCKET is set, so they can run in
        systemd service units with Type=notify.
+     * The Fedora/RHEL systemd units for ovsdb-server and ovs-vswitchd now
+       use Type=notify instead of Type=forking.
 
 
 v4.0.0 - 17 Aug 2026
